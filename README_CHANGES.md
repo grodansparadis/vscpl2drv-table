@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Replaced the external README logo with a locally included, attributed VSCP logo.
 - The vscp submodule (vscp) points to the latest vscp master (d75d4f5c6)
 - Fixed typos (9cfd4db)
 - Fixed some typos (bfcf890)
