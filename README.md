@@ -1,7 +1,6 @@
 # vscpl2drv-table
 
 <img src="./logo.png" width="100">
-<sub>VSCP logo by &#197;ke Hedman, Grodans Paradis AB; [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/); [source](https://github.com/grodansparadis/vscp-logo).</sub>
 
     Available for: Linux, Windows
     Driver Linux: vscpl2drv-table.so
