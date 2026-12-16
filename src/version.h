@@ -31,9 +31,9 @@
 */
 #define VSCPL2DRV_TABLE_MAJOR_VERSION 2026
 #define VSCPL2DRV_TABLE_MINOR_VERSION 12
-#define VSCPL2DRV_TABLE_PATCH_VERSION 3
+#define VSCPL2DRV_TABLE_PATCH_VERSION 4
 
-#define VSCPL2DRV_TABLE_DISPLAY_VERSION "2026.12.3"
+#define VSCPL2DRV_TABLE_DISPLAY_VERSION "2026.12.4"
 
 #define VSCPL2DRV_TABLE_COPYRIGHT                                           \
   "Copyright (C) 2000-2026 Ake Hedman and contributors, the VSCP project, "    \
