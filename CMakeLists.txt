@@ -1,0 +1,293 @@
+# CMakeLists.txt
+#
+# Build instructions for the vscpl2drv-table driver: Linux (also the
+# Raspberry Pi, 32-bit and 64-bit), Windows and macOS.
+#
+# Copyright (c) 2000-2026 Åke Hedman and contributors, the VSCP Project
+#
+# SPDX-License-Identifier: MIT
+#
+# This file is distributed under the MIT license.
+# See LICENSE for the complete license text.
+#
+
+cmake_minimum_required(VERSION 3.16)
+
+# Parse the version from src/version.h first
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/version.h" VERSION_H_CONTENT)
+
+foreach(COMPONENT MAJOR MINOR PATCH)
+  string(REGEX MATCH "#define[ \t]+VSCPL2DRV_TABLE_${COMPONENT}_VERSION[ \t]+([0-9]+)" VERSION_MATCH "${VERSION_H_CONTENT}")
+  if(NOT VERSION_MATCH)
+    message(FATAL_ERROR "Missing or invalid VSCPL2DRV_TABLE_${COMPONENT}_VERSION in src/version.h")
+  endif()
+  set(VERSION_${COMPONENT} "${CMAKE_MATCH_1}")
+endforeach()
+
+set(PROJECT_VERSION "${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}")
+
+project(vscpl2drv-table VERSION ${PROJECT_VERSION} LANGUAGES CXX C)
+set(PACKAGE_AUTHOR "Ake Hedman, the VSCP Project")
+
+message(STATUS "Project version: ${PROJECT_VERSION}")
+
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cmake")
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/version_generated.h"
+  @ONLY
+)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# readdir/stat on 32-bit systems (armhf) with large inode numbers
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_compile_definitions(_FILE_OFFSET_BITS=64)
+endif()
+
+if(MSVC)
+  # spdlog/fmt need UTF-8 source
+  add_compile_options(/utf-8)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+# Visual Studio puts files in Release/ unless told otherwise
+foreach(CONFIG_TYPE Debug Release RelWithDebInfo MinSizeRel)
+  string(TOUPPER ${CONFIG_TYPE} CONFIG_UPPER)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${CONFIG_UPPER} "${PROJECT_BINARY_DIR}")
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY_${CONFIG_UPPER} "${PROJECT_BINARY_DIR}")
+  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${CONFIG_UPPER} "${PROJECT_BINARY_DIR}")
+endforeach()
+
+option(BUILD_TESTING "Build the tests" ON)
+
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+# On Linux the files go where a Debian package puts them (/usr/share/...),
+# unless another prefix is given
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Install prefix" FORCE)
+endif()
+
+include(GNUInstallDirs)
+
+# Where the VSCP daemon looks for Level II drivers (Linux)
+set(VSCP_LEVEL2_DRV_DIR /var/lib/vscp/drivers/level2)
+
+# Man page (Linux and macOS, needs pandoc)
+if(NOT WIN32)
+  add_subdirectory(man)
+endif()
+
+#   ===========================  Dependencies  ===========================
+#
+# Only the VSCP headers (the event structure, classes, types and error codes)
+# are used: no VSCP source file is compiled in. SQLite and mongoose (with its
+# own TLS) are compiled into the driver, so it needs no OpenSSL, expat,
+# SQLite or pthreads library on any system.
+
+include(FetchContent)
+
+set(VSCP_FETCH_CONTENT_OPTIONS)
+if(NOT CMAKE_VERSION VERSION_LESS "3.18")
+  list(APPEND VSCP_FETCH_CONTENT_OPTIONS SOURCE_SUBDIR "__vscp_sources_only__")
+endif()
+if(NOT CMAKE_VERSION VERSION_LESS "3.24")
+  list(APPEND VSCP_FETCH_CONTENT_OPTIONS DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+endif()
+
+FetchContent_Declare(
+  vscp
+  # A pinned source tarball: no git history or submodules are fetched.
+  # curl -sL https://codeload.github.com/grodansparadis/vscp/tar.gz/<commit> | sha256sum
+  URL https://codeload.github.com/grodansparadis/vscp/tar.gz/1071f20f5335bfacc96708e138304da9a2678e33
+  URL_HASH SHA256=48072258dc476030667bab6559d43c1162b1e2a861eb455144f475b862089d5e
+  ${VSCP_FETCH_CONTENT_OPTIONS}
+)
+if(CMAKE_VERSION VERSION_LESS "3.18")
+  FetchContent_GetProperties(vscp)
+  if(NOT vscp_POPULATED)
+    FetchContent_Populate(vscp)
+  endif()
+else()
+  FetchContent_MakeAvailable(vscp)
+endif()
+
+FetchContent_Declare(
+  spdlog
+  GIT_REPOSITORY https://github.com/gabime/spdlog.git
+  GIT_TAG v1.17.0
+)
+FetchContent_MakeAvailable(spdlog)
+
+FetchContent_Declare(
+  nlohmann_json
+  GIT_REPOSITORY https://github.com/nlohmann/json.git
+  GIT_TAG v3.12.0
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
+# SQLite, the amalgamation compiled into the driver: no system library needed
+FetchContent_Declare(
+  sqlite
+  URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+  URL_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
+  ${VSCP_FETCH_CONTENT_OPTIONS}
+)
+FetchContent_MakeAvailable(sqlite)
+
+add_library(sqlite3-static STATIC ${sqlite_SOURCE_DIR}/sqlite3.c)
+target_include_directories(sqlite3-static PUBLIC ${sqlite_SOURCE_DIR})
+target_compile_definitions(sqlite3-static PRIVATE
+  SQLITE_THREADSAFE=1
+  SQLITE_OMIT_LOAD_EXTENSION
+  SQLITE_DEFAULT_FOREIGN_KEYS=1
+  SQLITE_DQS=0
+)
+set_target_properties(sqlite3-static PROPERTIES C_VISIBILITY_PRESET hidden)
+
+# Mongoose for the optional websocket interface, with its own TLS (no OpenSSL)
+FetchContent_Declare(
+  mongoose
+  GIT_REPOSITORY https://github.com/cesanta/mongoose.git
+  GIT_TAG 91b87a6bd8568f101680d4fc0db3d8773f74eb6c # 7.24
+)
+FetchContent_GetProperties(mongoose)
+if(NOT mongoose_POPULATED)
+  FetchContent_Populate(mongoose)
+endif()
+
+add_library(mongoose-static STATIC ${mongoose_SOURCE_DIR}/mongoose.c)
+target_include_directories(mongoose-static PUBLIC ${mongoose_SOURCE_DIR})
+target_compile_definitions(mongoose-static PUBLIC MG_TLS=MG_TLS_BUILTIN MG_ENABLE_LOG=1)
+set_target_properties(mongoose-static PROPERTIES C_VISIBILITY_PRESET hidden)
+if(WIN32)
+  target_link_libraries(mongoose-static PUBLIC ws2_32)
+endif()
+
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
+#   ===========================  The driver  ===========================
+
+# The parts that are tested on their own
+add_library(table-core STATIC
+  ./src/measurement.cpp
+  ./src/tablestore.cpp
+  ./src/api.cpp
+)
+target_include_directories(table-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(table-core PUBLIC sqlite3-static nlohmann_json::nlohmann_json)
+set_target_properties(table-core PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+
+add_library(${PROJECT_NAME} SHARED
+  ./src/vscpl2drv-table.cpp
+  ./src/table.cpp
+  ./src/wsserver.cpp
+)
+
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+  PROJECT_VERSION_MAJOR=${VERSION_MAJOR}
+  PROJECT_VERSION_MINOR=${VERSION_MINOR}
+  PROJECT_VERSION_PATCH=${VERSION_PATCH}
+)
+
+target_include_directories(${PROJECT_NAME} PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src
+  ${CMAKE_CURRENT_BINARY_DIR}
+  ${vscp_SOURCE_DIR}/src/vscp/common
+)
+
+# Only the driver API (VSCPOpen, VSCPRead, ...) is exported
+set_target_properties(${PROJECT_NAME} PROPERTIES
+  CXX_VISIBILITY_PRESET hidden
+  VISIBILITY_INLINES_HIDDEN ON
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE
+  table-core
+  mongoose-static
+  spdlog::spdlog_header_only
+  nlohmann_json::nlohmann_json
+  Threads::Threads
+)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Keep the driver's own copies of spdlog/fmt symbols private
+  target_link_options(${PROJECT_NAME} PRIVATE -Wl,--exclude-libs,ALL)
+endif()
+
+#   ===========================  Tests  ===========================
+#
+# test-table checks the measurement decoding, the tables and the commands,
+# then loads the driver through the Level II driver API and talks to it
+# over HLO and the websocket.
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(test-table ./tests/test-table.cpp)
+  target_include_directories(test-table PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${vscp_SOURCE_DIR}/src/vscp/common
+  )
+  target_link_libraries(test-table PRIVATE table-core mongoose-static Threads::Threads ${CMAKE_DL_LIBS})
+  add_dependencies(test-table ${PROJECT_NAME})
+  add_test(NAME test-table
+           COMMAND test-table $<TARGET_FILE:${PROJECT_NAME}>)
+  set_tests_properties(test-table PROPERTIES TIMEOUT 180)
+endif()
+
+#   ===========================  Install  ===========================
+
+if(WIN32)
+  install(TARGETS ${PROJECT_NAME}
+          RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+          LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/README.md DESTINATION .)
+  install(FILES ${CMAKE_SOURCE_DIR}/resources/windows/table.json
+          DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/vscpl2drv-table/")
+elseif(APPLE)
+  install(TARGETS ${PROJECT_NAME} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(FILES ${CMAKE_SOURCE_DIR}/LICENSE ${CMAKE_SOURCE_DIR}/README.md
+          DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/vscpl2drv-table/")
+  install(FILES ${CMAKE_SOURCE_DIR}/resources/macos/table.json
+          DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/vscpl2drv-table/")
+else()
+  install(TARGETS ${PROJECT_NAME} LIBRARY DESTINATION ${VSCP_LEVEL2_DRV_DIR})
+  install(FILES ${CMAKE_SOURCE_DIR}/resources/linux/table.json
+          DESTINATION "${CMAKE_INSTALL_DATAROOTDIR}/vscpl2drv-table/")
+endif()
+
+#   ===========================  cpack  ===========================
+
+set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
+set(CPACK_PACKAGE_DESCRIPTION "VSCP Level II driver that stores measurements in tables")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VSCP Level II driver that stores measurement events in SQLite tables and serves them over HLO and a websocket")
+set(CPACK_PACKAGE_VENDOR "the VSCP Project")
+set(CPACK_PACKAGE_CONTACT "akhe@vscp.org")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
+set(CPACK_PACKAGE_VERSION_MAJOR "${VERSION_MAJOR}")
+set(CPACK_PACKAGE_VERSION_MINOR "${VERSION_MINOR}")
+set(CPACK_PACKAGE_VERSION_PATCH "${VERSION_PATCH}")
+set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}_${PROJECT_VERSION}")
+set(CPACK_SOURCE_PACKAGE_FILE_NAME "${PROJECT_NAME}_${PROJECT_VERSION}")
+
+if(WIN32)
+  set(CPACK_GENERATOR "ZIP")
+elseif(APPLE)
+  set(CPACK_GENERATOR "TGZ")
+else()
+  set(CPACK_GENERATOR "DEB;TGZ")
+  set(CPACK_SET_DESTDIR ON)
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+  set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+  set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+  set(CPACK_DEBIAN_PACKAGE_SECTION "net")
+endif()
+
+include(CPack)

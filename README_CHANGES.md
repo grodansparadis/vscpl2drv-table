@@ -7,6 +7,12 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- The driver is rewritten and builds with CMake on Linux (also the Raspberry Pi, 32-bit and 64-bit), Windows and macOS (one library for Apple silicon and Intel), with packages for each from the CI: Debian packages for amd64, arm64 and armhf, a tar.gz for Linux, a ZIP for Windows and a tar.gz for macOS. The autotools build, the old Linux and Windows code and the vscp submodule are removed: CMake fetches what is needed, at fixed versions.
+- Tables in SQLite (built in): dynamic, rolling (the old "static") and max, with max-age, filled from every measurement class and coding, with filters on class, type, sensor index, unit, index, zone, subzone and GUID (with a mask), and a minimum interval, dead band, only changes, scale and offset.
+- Commands as HLO events and over a websocket (ws or wss, with a token): list, info, get, last, stats (count, min, max, mean, median, quartiles, standard deviation, variance, sum, first, last), buckets (intervals) and clear. Long HLO answers are paged. Websocket clients can subscribe to new values.
+- New values are written together each commit-interval; more than 100 000 values a second.
+- A test program (test-table) that also runs on the Raspberry Pi builds under QEMU, and a manual with docsify on GitHub Pages and as a PDF.
+
 - Replaced the external README logo with a locally included, attributed VSCP logo.
 - The vscp submodule (vscp) points to the latest vscp master (d75d4f5c6)
 - Fixed typos (9cfd4db)

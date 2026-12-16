@@ -39,3 +39,7 @@ config.h.in~
 
 # Codacy tooling
 .codacy/
+
+# Build folders and the old vscp checkout
+/build*/
+/vscp/

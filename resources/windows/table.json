@@ -1,0 +1,82 @@
+{
+  "debug": false,
+  "database": "C:/ProgramData/vscp/vscpl2drv-table/tables.sqlite3",
+  "commit-interval": 1,
+  "hlo": true,
+  "allow-clear": false,
+  "max-queue-size": 32000,
+  "websocket": {
+    "enable": false,
+    "url": "ws://127.0.0.1:8886",
+    "path": "/tables",
+    "token": "",
+    "certificate": "",
+    "key": ""
+  },
+  "tables": [
+    {
+      "name": "outdoor-temperature",
+      "description": "Outdoor temperature, every value for 30 days",
+      "type": "dynamic",
+      "max-age": "30d",
+      "source": {
+        "class": [
+          10,
+          60,
+          65,
+          70,
+          85,
+          1040,
+          1060
+        ],
+        "type": 6,
+        "sensor-index": 0
+      }
+    },
+    {
+      "name": "outdoor-temperature-day",
+      "description": "The last 288 values, one each 5 minutes: a day",
+      "type": "rolling",
+      "size": 288,
+      "min-interval": "5m",
+      "source": {
+        "class": 10,
+        "type": 6,
+        "sensor-index": 0
+      }
+    },
+    {
+      "name": "indoor-humidity",
+      "description": "Relative humidity from one node, only changes of 1 % or more",
+      "type": "dynamic",
+      "max-age": "365d",
+      "deadband": 1,
+      "source": {
+        "type": 35,
+        "guid": "FF:FF:FF:FF:FF:FF:FF:FE:00:00:00:00:00:00:00:00",
+        "guid-mask": "FF:FF:FF:FF:FF:FF:FF:FF:00:00:00:00:00:00:00:00"
+      }
+    },
+    {
+      "name": "power",
+      "description": "Electrical power, 1000 values at a time",
+      "type": "max",
+      "size": 1000,
+      "enable": false,
+      "source": {
+        "type": 14
+      }
+    }
+  ],
+  "logging": {
+    "console-enable-log": true,
+    "console-log-level": "info",
+    "console-pattern": "[vscpl2drv-table %c] [%^%l%$] %v",
+    "file-enable-log": true,
+    "file-log-level": "info",
+    "file-pattern": "[vscpl2drv-table %c] [%^%l%$] %v",
+    "file-path": "C:/ProgramData/vscp/vscpl2drv-table/vscpl2drv-table.log",
+    "file-max-size": 5242880,
+    "file-max-files": 7
+  }
+}
