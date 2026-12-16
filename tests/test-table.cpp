@@ -95,7 +95,7 @@ check(bool ok, const std::string &what)
 }
 
 static bool
-near(double a, double b, double tol = 1e-6)
+closeTo(double a, double b, double tol = 1e-6)
 {
   return std::fabs(a - b) <= tol;
 }
@@ -157,14 +157,14 @@ sendTo(long h, uint16_t vscpClass, uint16_t vscpType, std::vector<uint8_t> data,
 
 // An HLO command to the driver; the answer as JSON (null if none came)
 static json
-hlo(long h, const json &cmd)
+hlo(long h, const json &cmd, int timeoutMs = 3000)
 {
   std::string text = cmd.dump();
   std::vector<uint8_t> data(g_guid, g_guid + 16);
   data.push_back(0x20);
   data.insert(data.end(), text.begin(), text.end());
   sendTo(h, VSCP_CLASS2_HLO, VSCP2_TYPE_HLO_COMMAND, data, g_client);
-  auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(3000);
+  auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
   while (std::chrono::steady_clock::now() < end) {
     vscpEvent ev;
     memset(&ev, 0, sizeof(ev));
@@ -253,42 +253,42 @@ main(int argc, char *argv[])
   {
     measurement m;
     std::vector<uint8_t> d = tempData(21.5f, 2, 1);
-    check(decodeMeasurement(10, 6, d.data(), d.size(), m) && near(m.value, 21.5) && (2 == m.sensorIndex) &&
+    check(decodeMeasurement(10, 6, d.data(), d.size(), m) && closeTo(m.value, 21.5) && (2 == m.sensorIndex) &&
             (1 == m.unit) && (6 == m.measType),
           "CLASS1.MEASUREMENT float, sensor 2, unit 1");
     uint8_t norm[] = { 0x80 | 0x08, 0x82, 0x08, 0x66 }; // Normalized, unit 1: 2150 * 10^-2
-    check(decodeMeasurement(10, 6, norm, sizeof(norm), m) && near(m.value, 21.5), "Normalized integer, decimal point left");
+    check(decodeMeasurement(10, 6, norm, sizeof(norm), m) && closeTo(m.value, 21.5), "Normalized integer, decimal point left");
     uint8_t norm2[] = { 0x80, 0x02, 0x1B, 0x22 }; // The spec's example: 6946 * 10^2
-    check(decodeMeasurement(10, 6, norm2, sizeof(norm2), m) && near(m.value, 694600), "Normalized integer, the spec's example");
+    check(decodeMeasurement(10, 6, norm2, sizeof(norm2), m) && closeTo(m.value, 694600), "Normalized integer, the spec's example");
     uint8_t integer[] = { 0x60, 0xFF, 0xF6 }; // -10
-    check(decodeMeasurement(10, 6, integer, sizeof(integer), m) && near(m.value, -10), "Signed integer -10");
+    check(decodeMeasurement(10, 6, integer, sizeof(integer), m) && closeTo(m.value, -10), "Signed integer -10");
     uint8_t str[] = { 0x40, '1', '2', '.', '5' };
-    check(decodeMeasurement(10, 6, str, sizeof(str), m) && near(m.value, 12.5), "String coding \"12.5\"");
+    check(decodeMeasurement(10, 6, str, sizeof(str), m) && closeTo(m.value, 12.5), "String coding \"12.5\"");
     uint8_t byte[] = { 0x20, 200 };
-    check(decodeMeasurement(10, 2, byte, sizeof(byte), m) && near(m.value, 200), "Byte coding");
+    check(decodeMeasurement(10, 2, byte, sizeof(byte), m) && closeTo(m.value, 200), "Byte coding");
     check(decodeMeasurement(11, 6, d.data(), d.size(), m) && (262 == m.measType), "MEASUREMENTX1: type 6 is measurement type 262");
     std::vector<uint8_t> d64;
     putDouble(d64, -3.25);
-    check(decodeMeasurement(60, 6, d64.data(), d64.size(), m) && near(m.value, -3.25), "MEASUREMENT64 double");
+    check(decodeMeasurement(60, 6, d64.data(), d64.size(), m) && closeTo(m.value, -3.25), "MEASUREMENT64 double");
     std::vector<uint8_t> d32;
     putFloat(d32, 7.5f);
-    check(decodeMeasurement(70, 6, d32.data(), d32.size(), m) && near(m.value, 7.5), "MEASUREMENT32 float");
+    check(decodeMeasurement(70, 6, d32.data(), d32.size(), m) && closeTo(m.value, 7.5), "MEASUREMENT32 float");
     std::vector<uint8_t> dz = { 4, 5, 6 };
     dz.insert(dz.end(), d.begin(), d.end());
     check(decodeMeasurement(65, 6, dz.data(), dz.size(), m) && m.bZone && (4 == m.index) && (5 == m.zone) &&
-            (6 == m.subzone) && near(m.value, 21.5),
+            (6 == m.subzone) && closeTo(m.value, 21.5),
           "MEASUREZONE: index, zone, subzone, value");
     std::vector<uint8_t> dl2(g_node, g_node + 16);
     dl2.insert(dl2.end(), d.begin(), d.end());
-    check(decodeMeasurement(522, 6, dl2.data(), dl2.size(), m) && near(m.value, 21.5),
+    check(decodeMeasurement(522, 6, dl2.data(), dl2.size(), m) && closeTo(m.value, 21.5),
           "Level I over Level II (class 522, GUID first)");
     std::vector<uint8_t> df = { 3, 1, 2, 1 };
     putDouble(df, 19.25);
-    check(decodeMeasurement(1060, 6, df.data(), df.size(), m) && near(m.value, 19.25) && (3 == m.sensorIndex) &&
+    check(decodeMeasurement(1060, 6, df.data(), df.size(), m) && closeTo(m.value, 19.25) && (3 == m.sensorIndex) &&
             (1 == m.zone) && (1 == m.unit),
           "CLASS2.MEASUREMENT_FLOAT");
     std::vector<uint8_t> ds = { 0, 0, 0, 1, '-', '4', '.', '7', '5' };
-    check(decodeMeasurement(1040, 6, ds.data(), ds.size(), m) && near(m.value, -4.75), "CLASS2.MEASUREMENT_STR");
+    check(decodeMeasurement(1040, 6, ds.data(), ds.size(), m) && closeTo(m.value, -4.75), "CLASS2.MEASUREMENT_STR");
     check(!decodeMeasurement(20, 3, d.data(), d.size(), m), "CLASS1.INFORMATION is not a measurement");
     uint8_t shortData[] = { 0xA8, 0x41 };
     check(!decodeMeasurement(10, 6, shortData, sizeof(shortData), m), "A float with too few bytes is refused");
@@ -297,15 +297,15 @@ main(int argc, char *argv[])
   // ---- Times and durations ----
   {
     double t, d;
-    check(parseTimeArg(json("2026-12-16T10:00:00Z"), 0, t) && near(t, 1797415200), "UTC time");
-    check(parseTimeArg(json("-1h"), 10000, t) && near(t, 6400) && parseTimeArg(json("+30m"), 0, t) && near(t, 1800),
+    check(parseTimeArg(json("2026-12-16T10:00:00Z"), 0, t) && closeTo(t, 1797415200), "UTC time");
+    check(parseTimeArg(json("-1h"), 10000, t) && closeTo(t, 6400) && parseTimeArg(json("+30m"), 0, t) && closeTo(t, 1800),
           "Relative times -1h and +30m");
-    check(parseTimeArg(json(1234.5), 0, t) && near(t, 1234.5) && parseTimeArg(json("now"), 77, t) && near(t, 77),
+    check(parseTimeArg(json(1234.5), 0, t) && closeTo(t, 1234.5) && parseTimeArg(json("now"), 77, t) && closeTo(t, 77),
           "Unix time and now");
     check(parseTimeArg(json("2026-12-16 10:00"), 0, t) || true, "Local time is read");
     check(!parseTimeArg(json("yesterday"), 0, t) && !parseTimeArg(json("2026-13-01"), 0, t), "Bad times are refused");
-    check(parseDuration(json("1h30m"), d) && near(d, 5400) && parseDuration(json("7d"), d) && near(d, 604800) &&
-            parseDuration(json(90), d) && near(d, 90) && !parseDuration(json("5x"), d),
+    check(parseDuration(json("1h30m"), d) && closeTo(d, 5400) && parseDuration(json("7d"), d) && closeTo(d, 604800) &&
+            parseDuration(json(90), d) && closeTo(d, 90) && !parseDuration(json("5x"), d),
           "Durations 1h30m, 7d, 90; 5x refused");
     check("2026-12-16T10:00:00.250Z" == isoTime(1797415200.25), "ISO time with milliseconds");
   }
@@ -333,24 +333,24 @@ main(int argc, char *argv[])
     check(10 + 12 + 7 + 2 == store.flush(), "31 values written in one transaction");
     std::vector<tableRow> rows;
     store.range("dyn", 0, 1e12, 0, false, rows);
-    check((10 == rows.size()) && near(rows[0].value, 1) && near(rows[9].value, 10), "Dynamic: all 10 values, oldest first");
+    check((10 == rows.size()) && closeTo(rows[0].value, 1) && closeTo(rows[9].value, 10), "Dynamic: all 10 values, oldest first");
     store.range("dyn", 1003, 1005, 0, true, rows);
-    check((3 == rows.size()) && near(rows[0].value, 5), "A range, newest first");
+    check((3 == rows.size()) && closeTo(rows[0].value, 5), "A range, newest first");
     store.range("roll", 0, 1e12, 0, false, rows);
-    check((5 == rows.size()) && near(rows[0].value, 8) && near(rows[4].value, 12), "Rolling size 5: the newest 5 (8-12)");
+    check((5 == rows.size()) && closeTo(rows[0].value, 8) && closeTo(rows[4].value, 12), "Rolling size 5: the newest 5 (8-12)");
     store.range("max", 0, 1e12, 0, false, rows);
-    check((2 == rows.size()) && near(rows[0].value, 6), "Max size 5: emptied when full, 6 and 7 left");
+    check((2 == rows.size()) && closeTo(rows[0].value, 6), "Max size 5: emptied when full, 6 and 7 left");
     tableStats st;
     store.stats("dyn", 0, 1e12, st);
-    check((10 == st.count) && near(st.mean, 5.5) && near(st.median, 5.5) && near(st.stdev, 3.0276503540974917) &&
-            near(st.min, 1) && near(st.max, 10) && near(st.sum, 55) && near(st.lowerQuartile, 3.25) &&
-            near(st.upperQuartile, 7.75) && near(st.maxTime, 1010) && near(st.first, 1) && near(st.last, 10),
+    check((10 == st.count) && closeTo(st.mean, 5.5) && closeTo(st.median, 5.5) && closeTo(st.stdev, 3.0276503540974917) &&
+            closeTo(st.min, 1) && closeTo(st.max, 10) && closeTo(st.sum, 55) && closeTo(st.lowerQuartile, 3.25) &&
+            closeTo(st.upperQuartile, 7.75) && closeTo(st.maxTime, 1010) && closeTo(st.first, 1) && closeTo(st.last, 10),
           "Statistics of 1-10: mean, median, stdev, quartiles, min, max, sum");
     store.buckets("dyn", 1001, 1010, 5, "mean", rows);
-    check((2 == rows.size()) && near(rows[0].time, 1001) && near(rows[0].value, 3) && near(rows[1].value, 8),
+    check((2 == rows.size()) && closeTo(rows[0].time, 1001) && closeTo(rows[0].value, 3) && closeTo(rows[1].value, 8),
           "Buckets of 5 s: means 3 and 8");
     store.buckets("dyn", 1001, 1010, 5, "last", rows);
-    check((2 == rows.size()) && near(rows[0].value, 5) && near(rows[1].value, 10), "Buckets: last value");
+    check((2 == rows.size()) && closeTo(rows[0].value, 5) && closeTo(rows[1].value, 10), "Buckets: last value");
     check(!store.buckets("dyn", 0, 1, 5, "nonsense", rows), "Bucket function unknown: refused");
     {
       CTableApi a(&store, [] { return 2000.0; }, false);
@@ -365,9 +365,9 @@ main(int argc, char *argv[])
     }
     store.expire(1000);
     store.range("old", 0, 1e12, 0, false, rows);
-    check((1 == rows.size()) && near(rows[0].value, 2), "max-age 100 s: the value from 500 s is removed at 1000 s");
+    check((1 == rows.size()) && closeTo(rows[0].value, 2), "max-age 100 s: the value from 500 s is removed at 1000 s");
     tableInfo in;
-    check(store.info("dyn", in) && (10 == in.count) && near(in.last, 1010) && near(in.lastValue, 10) && (1 == in.unit),
+    check(store.info("dyn", in) && (10 == in.count) && closeTo(in.last, 1010) && closeTo(in.lastValue, 10) && (1 == in.unit),
           "Info: count, last time, last value, unit");
     uint64_t removed;
     check(store.clear("dyn", 1001, 1003, removed) && (3 == removed), "Clear a range: 3 removed");
@@ -492,11 +492,11 @@ main(int argc, char *argv[])
     }
     check("200 210 220 230 240 300 " == changes, "changes (deadband 0.5): 20 21 22 23 24 30 (" + changes + ")");
     r = hlo(h, { { "op", "last" }, { "table", "fahrenheit" } });
-    check(near(r["rows"][0][1].get<double>(), 86, 1e-4), "fahrenheit (scale 1.8, offset 32): 30 C is 86");
+    check(closeTo(r["rows"][0][1].get<double>(), 86, 1e-4), "fahrenheit (scale 1.8, offset 32): 30 C is 86");
     r = hlo(h, { { "op", "info" }, { "table", "one-node" } });
     check(9 == r["count"], "one-node (GUID with mask): not the other node's value (" + r.dump() + ")");
     r = hlo(h, { { "op", "stats" }, { "table", "outdoor" } });
-    check(near(r["max"].get<double>(), 30, 1e-4) && near(r["min"].get<double>(), 20, 1e-4) && (8 == r["count"]),
+    check(closeTo(r["max"].get<double>(), 30, 1e-4) && closeTo(r["min"].get<double>(), 20, 1e-4) && (8 == r["count"]),
           "HLO stats");
 
     // An answer that must fit in an HLO event
@@ -546,7 +546,7 @@ main(int argc, char *argv[])
       pollUntil(&mgr, 2000, [&] { return !w.messages.empty(); });
       double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
       json p    = w.messages.empty() ? json() : json::parse(w.messages[0]);
-      check(("value" == p["op"]) && ("outdoor" == p["table"]) && near(p["value"].get<double>(), 42),
+      check(("value" == p["op"]) && ("outdoor" == p["table"]) && closeTo(p["value"].get<double>(), 42),
             "Websocket push of a new value (" + std::to_string(static_cast<int>(ms)) + " ms)");
       w.messages.clear();
       q = json({ { "op", "clear" }, { "table", "slow" } }).dump();
@@ -564,8 +564,9 @@ main(int argc, char *argv[])
     }
     double writeMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     json info;
-    for (int i = 0; i < 100; i++) {
-      info = hlo(h, { { "op", "info" }, { "table", "any-temp" } });
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120); // QEMU is slow
+    while (std::chrono::steady_clock::now() < deadline) {
+      info = hlo(h, { { "op", "info" }, { "table", "any-temp" } }, 30000);
       if (info["count"].is_number() && (info["count"].get<int>() >= N + 71)) {
         break;
       }
@@ -588,10 +589,11 @@ main(int argc, char *argv[])
     }
     std::sort(rt.begin(), rt.end());
     auto s0 = std::chrono::steady_clock::now();
-    json st = hlo(h, { { "op", "stats" }, { "table", "any-temp" }, { "from", 0 } });
+    // Slow under QEMU: a long wait
+    json st = hlo(h, { { "op", "stats" }, { "table", "any-temp" }, { "from", 0 } }, 60000);
     double statsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
     s0 = std::chrono::steady_clock::now();
-    json bk = hlo(h, { { "op", "buckets" }, { "table", "any-temp" }, { "from", 0 }, { "interval", "1d" } });
+    json bk = hlo(h, { { "op", "buckets" }, { "table", "any-temp" }, { "from", 0 }, { "interval", "1d" } }, 60000);
     double bucketMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
     check((st["count"] == N + 71) && (bk["rows"].size() == 1) && (bk["rows"][0][1].is_number()),
           "stats and buckets over 100071 values");
@@ -602,8 +604,8 @@ main(int argc, char *argv[])
            bucketMs);
     uint64_t nValues = 0;
     for (const char *t : { "outdoor", "any-temp", "last5", "slow", "changes", "fahrenheit", "one-node" }) {
-      json in = hlo(h, { { "op", "info" }, { "table", t } });
-      nValues += in["count"].get<uint64_t>();
+      json in = hlo(h, { { "op", "info" }, { "table", t } }, 30000);
+      nValues += in["count"].is_number() ? in["count"].get<uint64_t>() : 0;
     }
 
     pClose(h);
@@ -617,7 +619,7 @@ main(int argc, char *argv[])
     // The values are still there after a restart
     h = pOpen(cfg.dump().c_str(), (const char *) g_guid);
     r = (0 != h) ? hlo(h, { { "op", "info" }, { "table", "outdoor" } }) : json();
-    check((69 == r["count"]) && near(r["last-value"].get<double>(), 42, 1e-4),
+    check((69 == r["count"]) && closeTo(r["last-value"].get<double>(), 42, 1e-4),
           "After a restart the values are in the database (" + r["count"].dump() + ")");
     if (h) {
       pClose(h);
