@@ -90,7 +90,7 @@ So `"source" : { "type" : 6 }` collects every temperature, however a node sends 
 | 1060 | A double, bytes 4-11 | Byte 0, byte 3 | Byte 0, 1, 2 |
 | 512-1023 | As the class - 512, after the 16 GUID bytes | | |
 
-The coded values ([data coding](https://grodansparadis.github.io/vscp-doc-spec/#/./data_coding)): bits (an unsigned number), a byte, a string, a signed integer, a normalized integer (a signed integer and a power of ten, so 2150 with the exponent byte 0x82 is 21.50) and a single-precision float. All values are kept as doubles (15-16 digits).
+The coded values ([data coding](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_measurements?id=datacoding)): bits (an unsigned number), a byte, a string, a signed integer, a normalized integer (a signed integer and a power of ten, so 2150 with the exponent byte 0x82 is 21.50) and a single-precision float. All values are kept as doubles (15-16 digits).
 
 The unit of the last value stored is kept with the table and shown by `info`. A table should hold one unit: set `unit` in the source if nodes may send different units.
 
