@@ -7,6 +7,7 @@ tagged, rename **Unreleased** to the version and date, and start a new
 
 ## Unreleased
 
+- Docs: link to the documentation at the top of the README
 - vscp library b77097bc: VSCP event dates read from JSON and XML were one month late, and the legacy JSON key `vscpObId` is read
 - The driver is rewritten and builds with CMake on Linux (also the Raspberry Pi, 32-bit and 64-bit), Windows and macOS (one library for Apple silicon and Intel), with packages for each from the CI: Debian packages for amd64, arm64 and armhf, a tar.gz for Linux, a ZIP for Windows and a tar.gz for macOS. The autotools build, the old Linux and Windows code and the vscp submodule are removed: CMake fetches what is needed, at fixed versions.
 - Tables in SQLite (built in): dynamic, rolling (the old "static") and max, with max-age, filled from every measurement class and coding, with filters on class, type, sensor index, unit, index, zone, subzone and GUID (with a mask), and a minimum interval, dead band, only changes, scale and offset.
