@@ -2,11 +2,13 @@ name: Raspberry Pi armhf
 
 on:
   push:
+    branches: ['**'] # Tags are built by release.yml
   pull_request:
   workflow_dispatch:
+  workflow_call: # From release.yml
 
 concurrency:
-  group: build-raspberry-pi-armhf-${{ github.ref }}
+  group: build-raspberry-pi-armhf-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
